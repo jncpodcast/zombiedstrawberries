@@ -8,7 +8,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
   />
-  <title>JNC's Zombied Strawberries v311 ANDROID SCORE MENU FIX</title>
+  <title>JNC's Zombied Strawberries v312 ANDROID USB CONTROLLER MAP</title>
   <style>
     :root {
       --yellow: #ffd84d;
@@ -2845,11 +2845,12 @@ feat. Midnight Moon Strawberry Moonshine</div>
         return !!(pad && pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
       }
 
+      // Button IDs reported by the Android USB controller (Gamepad API indexes).
+      const USB_CONTROLLER = Object.freeze({ a: 1, b: 2, select: 9, start: 10 });
+      let gamepadButtonEdges = [];
+
       function buttonJustPressed(pad, index) {
-        const pressed = buttonPressed(pad, index);
-        const wasPressed = !!lastGamepadButtons[index];
-        lastGamepadButtons[index] = pressed;
-        return pressed && !wasPressed;
+        return !!gamepadButtonEdges[index];
       }
 
       function isVisibleElement(el) {
@@ -2918,10 +2919,10 @@ feat. Midnight Moon Strawberry Moonshine</div>
         if (!pad) return false;
 
         const launchButtonsHeld =
-          buttonPressed(pad, 0) || // B/fire on NES-style controller
-          buttonPressed(pad, 1) || // A/select on NES-style controller
-          buttonPressed(pad, 8) || // Select/View
-          buttonPressed(pad, 9);   // Start/Menu
+          buttonPressed(pad, USB_CONTROLLER.b) ||
+          buttonPressed(pad, USB_CONTROLLER.a) ||
+          buttonPressed(pad, USB_CONTROLLER.select) ||
+          buttonPressed(pad, USB_CONTROLLER.start);
 
         if (!launchButtonsHeld) controllerBootButtonsReleased = true;
 
@@ -2990,9 +2991,9 @@ feat. Midnight Moon Strawberry Moonshine</div>
 
         const storyMenuActive = isStoryOverlayVisible();
         const choosePressed = storyMenuActive
-          ? buttonJustPressed(pad, 9) // Start advances story slides
-          : (buttonJustPressed(pad, 1) || // A button on this controller
-             buttonJustPressed(pad, 8));  // Select/View
+          ? buttonJustPressed(pad, USB_CONTROLLER.start) // Start advances story slides
+          : (buttonJustPressed(pad, USB_CONTROLLER.a) ||
+             buttonJustPressed(pad, USB_CONTROLLER.select));
 
         if (choosePressed && buttons[gamepadMenuIndex]) {
           buttons[gamepadMenuIndex].click();
@@ -3004,7 +3005,16 @@ feat. Midnight Moon Strawberry Moonshine</div>
       function pollGamepadInput() {
         const pad = getPrimaryGamepad();
 
+        // Sample edges once per poll so menu/story checks can share a press.
+        gamepadButtonEdges = Array.from(pad?.buttons || [], (button, index) => {
+          const pressed = !!button?.pressed;
+          const justPressed = pressed && !lastGamepadButtons[index];
+          lastGamepadButtons[index] = pressed;
+          return justPressed;
+        });
+
         if (!pad) {
+          lastGamepadButtons = [];
           setControllerActive(null);
           return;
         }
@@ -3037,7 +3047,7 @@ feat. Midnight Moon Strawberry Moonshine</div>
           (startOverlay && isVisibleElement(startOverlay));
 
         if (isStoryOverlayVisible() && !isControllerBootLocked(pad)) {
-          const storyStartPressed = buttonJustPressed(pad, 9); // Start/Menu advances story slides
+          const storyStartPressed = buttonJustPressed(pad, USB_CONTROLLER.start);
           if (storyStartPressed) {
             armFullscreen();
             enterFullscreenOnLandscape();
@@ -3052,8 +3062,8 @@ feat. Midnight Moon Strawberry Moonshine</div>
         }
 
         const gameplayStartPressed =
-          buttonJustPressed(pad, 9) || // Start/Menu
-          buttonJustPressed(pad, 8);   // Select/View fallback
+          buttonJustPressed(pad, USB_CONTROLLER.start) ||
+          buttonJustPressed(pad, USB_CONTROLLER.select);
 
         if (gameplayStartPressed && !overlayMenuVisible && !isControllerBootLocked(pad) && state.running && !state.gameOver) {
           armFullscreen();
@@ -3091,10 +3101,10 @@ feat. Midnight Moon Strawberry Moonshine</div>
         keys.down = dpadDown || axisY > 0.35;
 
         const jumpPressed =
-          buttonJustPressed(pad, 1);   // A button only on this controller
+          buttonJustPressed(pad, USB_CONTROLLER.a);
 
         const fireHeld =
-          buttonPressed(pad, 0);       // B button only on this controller
+          buttonPressed(pad, USB_CONTROLLER.b);
 
         if (jumpPressed && !demoActive) jump();
 
@@ -3102,8 +3112,8 @@ feat. Midnight Moon Strawberry Moonshine</div>
         if (fireHeld && !demoActive) shootLaser();
 
         const startPressed =
-          buttonJustPressed(pad, 9) || // Start/Menu
-          buttonJustPressed(pad, 8);   // Select/View fallback
+          buttonJustPressed(pad, USB_CONTROLLER.start) ||
+          buttonJustPressed(pad, USB_CONTROLLER.select);
 
         if (startPressed && !isControllerBootLocked(pad)) {
           armFullscreen();
@@ -9727,7 +9737,7 @@ feat. Midnight Moon Strawberry Moonshine</div>
       });
     })();
   </script>
-  <script>window.JNC_GAME_PLATFORM='android';window.JNC_GAME_VERSION='v311';window.JNC_LEADERBOARD_API="https://zombied-strawberries-leaderboard.brockentertainment.workers.dev";</script>
+  <script>window.JNC_GAME_PLATFORM='android';window.JNC_GAME_VERSION='v312';window.JNC_LEADERBOARD_API="https://zombied-strawberries-leaderboard.brockentertainment.workers.dev";</script>
   <script>(() => {
   'use strict';
 
