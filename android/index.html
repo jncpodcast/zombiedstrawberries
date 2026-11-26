@@ -8,7 +8,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
   />
-  <title>JNC's Zombied Strawberries v312 ANDROID USB CONTROLLER MAP</title>
+  <title>JNC's Zombied Strawberries v313 ANDROID USB CONTROLLER SETUP</title>
   <style>
     :root {
       --yellow: #ffd84d;
@@ -2842,11 +2842,13 @@ feat. Midnight Moon Strawberry Moonshine</div>
       }
 
       function buttonPressed(pad, index) {
-        return !!(pad && pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
+        const button = pad?.buttons?.[index];
+        return !!(button && (button.pressed || Number(button.value) > 0.5));
       }
 
       // Button IDs reported by the Android USB controller (Gamepad API indexes).
-      const USB_CONTROLLER = Object.freeze({ a: 1, b: 2, select: 9, start: 10 });
+      const DEFAULT_USB_CONTROLLER = Object.freeze({ a: 1, b: 2, select: 9, start: 10 });
+      let USB_CONTROLLER = DEFAULT_USB_CONTROLLER;
       let gamepadButtonEdges = [];
 
       function buttonJustPressed(pad, index) {
@@ -3007,11 +3009,17 @@ feat. Midnight Moon Strawberry Moonshine</div>
 
         // Sample edges once per poll so menu/story checks can share a press.
         gamepadButtonEdges = Array.from(pad?.buttons || [], (button, index) => {
-          const pressed = !!button?.pressed;
+          const pressed = buttonPressed(pad, index);
           const justPressed = pressed && !lastGamepadButtons[index];
           lastGamepadButtons[index] = pressed;
           return justPressed;
         });
+
+        if (window.JNCControllerSetup?.capture(pad)) {
+          keys.left = keys.right = keys.up = keys.down = keys.jump = keys.fire = false;
+          return;
+        }
+        USB_CONTROLLER = window.JNCControllerSetup?.getMapping(pad) || DEFAULT_USB_CONTROLLER;
 
         if (!pad) {
           lastGamepadButtons = [];
@@ -3020,7 +3028,7 @@ feat. Midnight Moon Strawberry Moonshine</div>
         }
 
         // Browser gamepads often become fully active only after the player presses any button.
-        const anyButtonPressed = Array.from(pad.buttons || []).some(button => button && button.pressed);
+        const anyButtonPressed = Array.from(pad.buttons || []).some((button, index) => buttonPressed(pad, index));
         const anyAxisMoved = Array.from(pad.axes || []).some(axis => Math.abs(axis || 0) > 0.35);
 
         if (anyButtonPressed || anyAxisMoved || controllerActive) {
@@ -9450,7 +9458,7 @@ feat. Midnight Moon Strawberry Moonshine</div>
       window.addEventListener('pageshow', tryFullscreenOnLoadFromArcade);
 
       window.addEventListener('pointerdown', (event) => {
-        if (event.target instanceof Element && event.target.closest('#jncHighScoresBtn, #jncGameOverScoresBtn, #jncLeaderboard')) return;
+        if (event.target instanceof Element && event.target.closest('#jncHighScoresBtn, #jncGameOverScoresBtn, #jncLeaderboard, #jncControllerSetupBtn, #jncControllerSetup')) return;
         armFullscreen();
         enterFullscreenOnLandscape();
       }, { capture: true });
@@ -9737,7 +9745,102 @@ feat. Midnight Moon Strawberry Moonshine</div>
       });
     })();
   </script>
-  <script>window.JNC_GAME_PLATFORM='android';window.JNC_GAME_VERSION='v312';window.JNC_LEADERBOARD_API="https://zombied-strawberries-leaderboard.brockentertainment.workers.dev";</script>
+  <script>window.JNC_GAME_PLATFORM='android';window.JNC_GAME_VERSION='v313';window.JNC_LEADERBOARD_API="https://zombied-strawberries-leaderboard.brockentertainment.workers.dev";</script>
+  <script>(() => {
+  'use strict';
+  const storageKey = 'jnc-zombied-usb-mappings-v1';
+  const actions = ['a', 'b', 'select', 'start'];
+  const labels = ['A', 'B', 'SELECT', 'START'];
+  const cache = new Map();
+  let stored = Object.create(null);
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) Object.assign(stored, parsed);
+  } catch (_) {}
+  function valid(map) {
+    return map && actions.every(action => Number.isInteger(map[action]) && map[action] >= 0 && map[action] < 256)
+      && new Set(actions.map(action => map[action])).size === 4;
+  }
+  function getMapping(pad) {
+    if (!pad) return null;
+    if (!cache.has(pad.id)) cache.set(pad.id, valid(stored[pad.id]) ? stored[pad.id] : null);
+    return cache.get(pad.id);
+  }
+  const style = document.createElement('style');
+  style.textContent = `
+    #jncControllerSetupBtn{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:15;padding:8px 12px;border:2px solid #ffd84d;border-radius:8px;color:#ffd84d;background:#180e31;font:bold clamp(12px,2vw,18px) monospace;cursor:pointer}
+    #jncControllerSetup{position:fixed;inset:0;z-index:12000;display:none;align-items:center;justify-content:center;background:rgba(5,3,13,.98);padding:12px;color:#fff;font:16px system-ui,sans-serif;text-align:center;box-sizing:border-box}
+    #jncControllerSetup.open{display:flex}
+    #jncControllerSetup .setupPanel{width:min(640px,96vw);max-height:100%;overflow:auto;border:3px solid #ffd84d;border-radius:12px;background:#170e2b;padding:16px;box-sizing:border-box}
+    #jncControllerSetup h2{font:700 clamp(20px,4vw,30px) monospace;color:#ffd84d;margin:0 0 10px}
+    #jncControllerSetup p{margin:8px 0;line-height:1.35}
+    #jncControllerSetup #jncControllerPrompt{font-size:clamp(20px,4vw,30px);font-weight:bold;color:#7cf7e9}
+    #jncControllerSetup #jncControllerDevice{font-size:12px;color:#c5bbd5;overflow-wrap:anywhere}
+    #jncControllerSetup #jncControllerDetected{font:16px monospace;color:#ffd84d;min-height:1.4em}
+    #jncControllerSetup button{padding:9px 14px;margin:4px;border:2px solid #ffd84d;border-radius:6px;color:white;background:#42247d;font:700 15px monospace;cursor:pointer}
+    #jncControllerSetup button:disabled{opacity:.4}
+    @media(max-height:420px){#jncControllerSetup .setupPanel{padding:10px}#jncControllerSetup p{margin:5px 0}}
+  `;
+  document.head.appendChild(style);
+  const overlay = document.createElement('div');
+  overlay.id = 'jncControllerSetup';
+  overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true'); overlay.setAttribute('aria-label', 'USB controller setup');
+  overlay.innerHTML = `<div class="setupPanel"><h2>USB CONTROLLER SETUP</h2><p id="jncControllerDevice">Connect your USB controller.</p><p id="jncControllerPrompt" role="status" aria-live="polite">Release all controller buttons</p><p id="jncControllerDetected"></p><p>Press only the button requested. Release it before the next step.<br>D-pad and stick directions stay unchanged.</p><div><button type="button" id="jncControllerSave" disabled>SAVE MAPPING</button><button type="button" id="jncControllerRetry">START OVER</button><button type="button" id="jncControllerCancel">BACK TO MENU</button></div></div>`;
+  (document.querySelector('#gameShell') || document.body).appendChild(overlay);
+  const prompt = overlay.querySelector('#jncControllerPrompt');
+  const device = overlay.querySelector('#jncControllerDevice');
+  const detected = overlay.querySelector('#jncControllerDetected');
+  const save = overlay.querySelector('#jncControllerSave');
+  let active = false, armed = false, step = 0, controllerId = null, pending = {};
+  function reset() {
+    armed = false; step = 0; pending = {}; controllerId = null;
+    prompt.textContent = 'Release all controller buttons'; detected.textContent = ''; save.disabled = true;
+  }
+  function close() { active = false; overlay.classList.remove('open'); }
+  function open() { reset(); active = true; overlay.classList.add('open'); }
+  function capture(pad) {
+    if (!active) return false;
+    if (!pad) { device.textContent = 'Connect your USB controller and press any button.'; armed = false; return true; }
+    if (controllerId !== pad.id) {
+      reset(); controllerId = pad.id;
+      device.textContent = pad.id || 'USB controller connected';
+    }
+    if (step === actions.length) return true;
+    const held = Array.from(pad.buttons || [], (button, index) => button?.pressed || Number(button?.value) > 0.5 ? index : -1).filter(index => index >= 0);
+    if (!held.length) {
+      armed = true; prompt.textContent = `Press physical ${labels[step]} (${step + 1} of 4)`;
+    } else if (armed) {
+      armed = false;
+      if (held.length !== 1) { prompt.textContent = 'Release all buttons, then press just one'; return true; }
+      const index = held[0];
+      if (Object.values(pending).includes(index)) { prompt.textContent = 'That button is already assigned. Release and try again.'; return true; }
+      pending[actions[step]] = index; step++;
+      detected.textContent = actions.slice(0, step).map((action, i) => `${labels[i]} = ${pending[action]}`).join(' · ');
+      prompt.textContent = step === 4 ? 'All four buttons detected — tap SAVE MAPPING' : 'Release the button';
+      save.disabled = step !== 4;
+    }
+    return true;
+  }
+  save.addEventListener('click', () => {
+    if (!controllerId || !valid(pending)) return;
+    const mapping = { ...pending }; cache.set(controllerId, mapping); stored[controllerId] = mapping;
+    try { localStorage.setItem(storageKey, JSON.stringify(stored)); }
+    catch (_) { prompt.textContent = 'Mapping applied for this session. Browser storage is unavailable.'; save.disabled = true; return; }
+    close();
+  });
+  overlay.querySelector('#jncControllerRetry').addEventListener('click', reset);
+  overlay.querySelector('#jncControllerCancel').addEventListener('click', close);
+  document.addEventListener('keydown', event => {
+    if (active && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); }
+  }, { capture: true });
+  const title = document.querySelector('#startOverlay');
+  if (title) {
+    const button = document.createElement('button'); button.type = 'button'; button.id = 'jncControllerSetupBtn'; button.textContent = 'SET UP CONTROLLER';
+    button.addEventListener('click', open); title.appendChild(button);
+  }
+  window.JNCControllerSetup = { getMapping, capture };
+})();
+</script>
   <script>(() => {
   'use strict';
 
